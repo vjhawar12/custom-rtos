@@ -62,9 +62,9 @@ public:
     // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* unlink_state_node();
     // helper to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
-    node_t* link(node_t* insert_after);
+    node_t* link_state_node(node_t* insert_after);
 
-    task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
+    static task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
 
     friend class scheduler_t;
 };

@@ -40,7 +40,6 @@ public:
     // scheduler start should be called after all tasks have been created and the scheduler is ready to start running tasks
     // and should create the idle task and start the first task in the ready_tasks array of highest priority
     static bool scheduler_start();
-    
 };
 
 #endif

@@ -13,13 +13,6 @@ bool scheduler_t::scheduler_started = false;
 extern "C" void SysTick_Handler();
 extern "C" uint32_t SysTick_Config(uint32_t ticks);
 
-void idle_task(void* params) {
-    (void*)params;
-	while(1) {
-
-	}
-}
-
 int get_highest_set_bit(const std::bitset<MAX_PRIORITY + 1>& bitset) {
     for (int i = MAX_PRIORITY; i >= 0; i--) {
         if (bitset.test(i)) {
@@ -37,9 +30,6 @@ bool scheduler_t::scheduler_start() {
             return false;
         }
         scheduler_t::scheduler_started = true;
-        scheduler_t::idle_task_handle = tcb_t::create_task(
-		    &idle_task, nullptr, IDLE_TASK_PRIORITY, "idle task", 32
-	    );
 	    return true;
     }
     return false;

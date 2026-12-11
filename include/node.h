@@ -1,6 +1,8 @@
 #ifndef NODE_H
 #define NODE_H
 
+class tcb_t;
+
 // intrusive doubly linked list nodes -- no nullptr nodes allowed!
 class node_t {
 private:
@@ -31,15 +33,15 @@ public:
         return this->next == this || this->prev == this;
     }
 
-    const node_t* get_next() const {
+    node_t* get_next() const {
         return next;
     }
 
-    const node_t* get_prev() const {
+    node_t* get_prev() const {
         return prev;
     }
 
-    const tcb_t* get_owner() const {
+    tcb_t* get_owner() const {
         return owner;
     }
 
@@ -59,6 +61,7 @@ public:
         next->prev = this;
         return this;
     }
+
 };
 
 #endif
