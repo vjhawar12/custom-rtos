@@ -5,7 +5,8 @@
 #include <bitset>
 #include <stdint.h>
 
-class tcb_t; 
+extern "C" void SysTick_Handler();
+class tcb_t;
 
 class scheduler_t {
 private:
@@ -26,14 +27,18 @@ private:
     static tcb_t* next_task_to_run;
     static uint64_t current_tick;
     static bool scheduler_started; 
+
+    static void select_next_task();
     // tcb_t can see the private members of scheduler_t so it can access the ready_tasks array and bitmap
     // but other classes shouldn't be able to see the private members of scheduler_t 
     friend class tcb_t;
+    friend void ::SysTick_Handler();
 
 public:
     // scheduler start should be called after all tasks have been created and the scheduler is ready to start running tasks
     // and should create the idle task and start the first task in the ready_tasks array of highest priority
     static bool scheduler_start();
-}; 
+    
+};
 
 #endif
