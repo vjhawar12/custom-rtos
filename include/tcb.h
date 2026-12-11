@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "config.h"
+#include "node.h"
+
 
 class tcb_t; 
 
@@ -19,6 +21,7 @@ enum exec_state_t {
 // opaque handle to avoid returning a tcb_t* directly so caller can't modify internal state 
 // this is a forward declaration that is explicitly never defined so the caller can never access any internal fields because none are defined
 class task_handle_t;
+class node_t;
 
 class tcb_t {
 private:
@@ -31,18 +34,18 @@ private:
 
     tcb_t(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size);
 
-    // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
-    task_handle_t* unlink();
-    // helper to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
-    task_handle_t* link(tcb_t* insert_after);
+    // have the scheduler create the first dummy task to initialize the ready_tasks_start pointer
+    static tcb_t* create_task(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size);
 
     static int task_count;
-    static uint8_t stack_pool[STACK_POOL_SIZE]; 
+    static uint8_t stack_pool[STACK_POOL_SIZE];
     static uint32_t stack_pool_start;
     const static uint32_t stack_pool_end;
     static uint32_t tcb_arena_start;
-    const static uint32_t tcb_arena_end; 
-                
+    const static uint32_t tcb_arena_end;
+    // intrusive pointer instance  to track the state in a doubly linked list without using STL List
+    node_t state_node;
+
 public:
     task_t task = nullptr;
     void* params = nullptr;
@@ -52,16 +55,18 @@ public:
     uint32_t size;
     uint8_t *stack_start = &stack_pool[stack_pool_start];  
     uint8_t *stack_end = stack_start;
-    // intrusive pointers to track the state in a doubly linked list without using STL List
-    tcb_t* state_node_next = nullptr;
-    tcb_t* state_node_prev = nullptr; 
     // stack pointer to track the top of the stack 
-    uint8_t* sp = nullptr; 
+    uint8_t* sp = nullptr;
     // wake up time for thread if its sleeping
     uint64_t wake_up_tick = 0;
+    // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
+    node_t* unlink_state_node();
+    // helper to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
+    node_t* link(node_t* insert_after);
 
-    // have the scheduler create the first dummy task to initialize the ready_tasks_start pointer
-    static task_handle_t* create_task(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size);
-}; 
+    task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
+
+    friend class scheduler_t;
+};
 
 #endif

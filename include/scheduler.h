@@ -7,12 +7,13 @@
 
 extern "C" void SysTick_Handler();
 class tcb_t;
+class node_t;
 
 class scheduler_t {
 private:
     // ready_tasks is a static array of lists where each index corresponds to a priority level
     // and each list contains tasks that are ready to run at that priority level
-    static tcb_t* ready_tasks[MAX_PRIORITY + 1];
+    static node_t* ready_tasks[MAX_PRIORITY + 1];
     // ready_tasks_bitmap is a static bitset that tracks which priority levels have ready tasks
     // we will use this bitmap to quickly find the highest priority ready task to run
     static std::bitset<MAX_PRIORITY + 1> ready_tasks_bitmap;
@@ -25,6 +26,7 @@ private:
     // and next_task_to_run is a pointer to the next task that will be scheduled to run
     static tcb_t* running_task; 
     static tcb_t* next_task_to_run;
+    static tcb_t* idle_task_handle;
     static uint64_t current_tick;
     static bool scheduler_started; 
 

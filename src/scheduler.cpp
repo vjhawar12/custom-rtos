@@ -1,7 +1,7 @@
 #include "scheduler.h"
 #include "tcb.h"
 
-tcb_t* scheduler_t::ready_tasks[MAX_PRIORITY + 1] = {};
+node_t* scheduler_t::ready_tasks[MAX_PRIORITY + 1] = {};
 std::bitset<MAX_PRIORITY + 1> scheduler_t::ready_tasks_bitmap = {};
 tcb_t* scheduler_t::blocking_tasks_start = nullptr;
 tcb_t* scheduler_t::suspended_tasks_start = nullptr;
@@ -14,6 +14,7 @@ extern "C" void SysTick_Handler();
 extern "C" uint32_t SysTick_Config(uint32_t ticks);
 
 void idle_task(void* params) {
+    (void*)params;
 	while(1) {
 
 	}
@@ -36,7 +37,7 @@ bool scheduler_t::scheduler_start() {
             return false;
         }
         scheduler_t::scheduler_started = true;
-        task_handle_t* idle_task_handle = tcb_t::create_task(
+        scheduler_t::idle_task_handle = tcb_t::create_task(
 		    &idle_task, nullptr, IDLE_TASK_PRIORITY, "idle task", 32
 	    );
 	    return true;
@@ -47,10 +48,10 @@ bool scheduler_t::scheduler_start() {
 void scheduler_t::select_next_task() {
     running_task = next_task_to_run;
     int index = get_highest_set_bit(ready_tasks_bitmap);
-    if (index == next_task_to_run->priority && next_task_to_run->state_node_next != next_task_to_run) {
-        next_task_to_run = next_task_to_run->state_node_next;
+    if (index == next_task_to_run->priority && !next_task_to_run->state_node.circular()) {
+        next_task_to_run = next_task_to_run->state_node.get_next()->get_owner();
     } else {
-        next_task_to_run = ready_tasks[index];
+        next_task_to_run = ready_tasks[index]->get_owner();
     }
 }
 

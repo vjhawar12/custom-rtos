@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 # Define the project name and language
-project(HelloWorld LANGUAGES CXX)
+project(CustomRTOS LANGUAGES CXX)
 
 set(MAIN_CLOCK_FREQ "" CACHE STRING "Main clock frequency (Required)")
 set(STACK_POOL_SIZE "16000" CACHE STRING "Size of the static array for all the task stacks (Optional, default 16000)")
