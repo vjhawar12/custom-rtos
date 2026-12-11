@@ -39,7 +39,7 @@ private:
     static int task_count;
     static uint8_t stack_pool[STACK_POOL_SIZE]; 
     static uint32_t stack_pool_start;
-    constexpr static uint32_t stack_pool_end = STACK_POOL_SIZE; 
+    const static uint32_t stack_pool_end;
     static uint32_t tcb_arena_start;
     const static uint32_t tcb_arena_end; 
                 

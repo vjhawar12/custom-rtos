@@ -4,7 +4,7 @@
 int tcb_t::task_count = 0;
 uint8_t tcb_t::stack_pool[STACK_POOL_SIZE] = {}; 
 uint32_t tcb_t::stack_pool_start = 0;
-constexpr uint32_t tcb_t::stack_pool_end = STACK_POOL_SIZE; 
+const uint32_t tcb_t::stack_pool_end = STACK_POOL_SIZE; 
 alignas(tcb_t) static uint8_t tcb_arena[MAX_TASKS * sizeof(tcb_t)] = {}; 
 uint32_t tcb_t::tcb_arena_start = 0;
 const uint32_t tcb_t::tcb_arena_end = MAX_TASKS * sizeof(tcb_t); 
