@@ -39,3 +39,4 @@ CMakeUserPresets.json
 .vs/
 .DS_Store
 Thumbs.db
+*.swp
