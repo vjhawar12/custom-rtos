@@ -17,6 +17,12 @@ public:
         this->owner = nullptr;
     }
 
+    node_t(tcb_t* owner) {
+        this->owner = owner;
+        this->next = this;
+        this->prev = this;
+    }
+
     node_t(node_t* next, node_t* prev, tcb_t* owner) {
         if (next == nullptr || prev == nullptr || owner == nullptr) {
             this->next = this;
@@ -28,9 +34,8 @@ public:
         }
     }
 
-
-    bool circular() {
-        return this->next == this || this->prev == this;
+    bool is_sentinel() {
+        return this->owner == nullptr;
     }
 
     node_t* get_next() const {

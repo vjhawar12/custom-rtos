@@ -3,23 +3,35 @@
 
 node_t* scheduler_t::ready_tasks[MAX_PRIORITY + 1] = {};
 std::bitset<MAX_PRIORITY + 1> scheduler_t::ready_tasks_bitmap = {};
-tcb_t* scheduler_t::blocking_tasks_start = nullptr;
-tcb_t* scheduler_t::suspended_tasks_start = nullptr;
+node_t scheduler_t::blocking_tasks_start = nullptr;
+node_t scheduler_t::suspended_tasks_start = nullptr;
 tcb_t* scheduler_t::running_task = nullptr;
 tcb_t* scheduler_t::next_task_to_run = nullptr;
+tcb_t* scheduler_t::idle_task_handle = nullptr;
+task_group_t task_group[MAX_PRIORITY + 1];
 uint64_t scheduler_t::current_tick = 0;
 bool scheduler_t::scheduler_started = false;
 
 extern "C" void SysTick_Handler();
 extern "C" uint32_t SysTick_Config(uint32_t ticks);
 
-int get_highest_set_bit(const std::bitset<MAX_PRIORITY + 1>& bitset) {
-    for (int i = MAX_PRIORITY; i >= 0; i--) {
+template<uint8_t max>
+int get_highest_set_bit(const std::bitset<max + 1>& bitset) {
+    for (int i = max; i >= 0; i--) {
         if (bitset.test(i)) {
             return i;
         }
     }
     return 0;
+}
+
+
+void idle_task(void* params) {
+    while(1) {
+        for (int i = 0; i < MAX_PRIORITY; i++) {
+            task_group[i].update_starved_tasks();
+        }
+    }
 }
 
 bool scheduler_t::scheduler_start() {
@@ -29,6 +41,16 @@ bool scheduler_t::scheduler_start() {
             // update errno
             return false;
         }
+        scheduler_t::idle_task_handle = tcb_t::create_task(
+            &idle_task, nullptr, IDLE_TASK_PRIORITY, "idle task", 128
+        );
+        static node_t state_node = node_t();
+        scheduler_t::ready_tasks[IDLE_TASK_PRIORITY] = &state_node;
+        scheduler_t::ready_tasks_bitmap.set(IDLE_TASK_PRIORITY);
+        for (int i = MIN_PRIORITY; i <= MAX_PRIORITY; i++) {
+            scheduler_t::ready_tasks[i] = &dummy_nodes[i];
+        }
+        scheduler_t::running_task = scheduler_t::idle_task_handle;
         scheduler_t::scheduler_started = true;
 	    return true;
     }
@@ -37,11 +59,32 @@ bool scheduler_t::scheduler_start() {
 
 void scheduler_t::select_next_task() {
     running_task = next_task_to_run;
+    if (task_count == 1) {
+        next_task_to_run = running_task;
+    } else {
+        int index = get_highest_set_bit(ready_tasks_bitmap);
+        // schedule the first lower priority task if its been starved for too long
+        // each ready_tasks[index] should hold state about whether a task in that priority level has been waiting for an excessive period of time
+        // then the scheduler chooses it in O(1)
+        // this state variable would be updated asynchronously by another module
+        // if there's a higher priority task then schedule it
+        if (index > next_task_to_run->priority) {
+            next_task_to_run = ready_tasks[index]->get_next()->get_owner();
+        }
+         // if no higher priority task is ready then schedule the next distinct task of equal priority
+        else if (index == next_task_to_run->priority) {
+            if (next_task_to_run->get_next()->get_owner() != next_task_to_run) {
+                next_task_to_run = next_task_to_run->get_next()->get_owner();
+            }
+        }
+        // if no tasks of equal priority then schedule the next task of priority = priority - 1
+    }
+
     int index = get_highest_set_bit(ready_tasks_bitmap);
-    if (index == next_task_to_run->priority && !next_task_to_run->state_node.circular()) {
+    if (index == next_task_to_run->priority) {
         next_task_to_run = next_task_to_run->state_node.get_next()->get_owner();
     } else {
-        next_task_to_run = ready_tasks[index]->get_owner();
+        next_task_to_run = ready_tasks[index]->get_next()->get_owner();
     }
 }
 

@@ -11,4 +11,8 @@
 #define IDLE_TASK_PRIORITY 0
 #define MIN_PRIORITY 1
 
+#ifndef STACK_POOL_SIZE
+#define STACK_POOL_SIZE 40000
+#endif
+
 #endif

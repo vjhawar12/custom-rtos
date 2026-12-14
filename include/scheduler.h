@@ -20,15 +20,15 @@ private:
     // blocking and suspended tasks don't need an array of lists because they're not meant to be sorted by priority
     // so we can just use a single list for each and insert elements based on wake up time for blocking tasks
     // and insertion order for suspended tasks
-    static tcb_t* blocking_tasks_start;
-    static tcb_t* suspended_tasks_start;
+    static node_t blocking_tasks_start;
+    static node_t suspended_tasks_start;
     // running_task is a pointer to the currently running task
     // and next_task_to_run is a pointer to the next task that will be scheduled to run
-    static tcb_t* running_task; 
+    static tcb_t* running_task;
     static tcb_t* next_task_to_run;
     static tcb_t* idle_task_handle;
     static uint64_t current_tick;
-    static bool scheduler_started; 
+    static bool scheduler_started;
 
     static void select_next_task();
     // tcb_t can see the private members of scheduler_t so it can access the ready_tasks array and bitmap
