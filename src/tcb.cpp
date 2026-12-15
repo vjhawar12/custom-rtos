@@ -4,10 +4,9 @@
 
 int tcb_t::task_count = 0;
 uint32_t stack_pool_t::total_bytes_used = 0;
-uint8_t stack_pool_t::stack_buffer[STACK_POOL_SIZE] = {};
-uint8_t arena_pool_t::arena_pool[sizeof(tcb_t) * MAX_TASKS] = {};
+alignas(8) uint8_t stack_pool_t::stack_buffer[STACK_POOL_SIZE] = {};
+alignas(8) uint8_t arena_pool_t::arena_pool[sizeof(tcb_t) * MAX_TASKS] = {};
 uint32_t arena_pool_t::arena_offset = 0;
-node_t dummy_nodes[MAX_PRIORITY + 1];
 
 tcb_t::tcb_t(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size) : 
 task{_task}, params{_params}, task_name{_task_name}, state_node{this}, stack{_size} {

@@ -9,6 +9,8 @@ extern "C" void SysTick_Handler();
 class tcb_t;
 class node_t;
 
+void idle_task(void* params);
+
 class scheduler_t {
 private:
     // ready_tasks is a static array of lists where each index corresponds to a priority level
@@ -22,6 +24,9 @@ private:
     // and insertion order for suspended tasks
     static node_t blocking_tasks_start;
     static node_t suspended_tasks_start;
+    // a boosted task is a task that's been starved for too long and needs to run so it gets priority over even the highest priority tasks
+    // but only for a short fixed timeslice so the high priority tasks don't get skipped for too long
+    static node_t boosted_tasks_start;
     // running_task is a pointer to the currently running task
     // and next_task_to_run is a pointer to the next task that will be scheduled to run
     static tcb_t* running_task;
@@ -35,11 +40,13 @@ private:
     // but other classes shouldn't be able to see the private members of scheduler_t 
     friend class tcb_t;
     friend void ::SysTick_Handler();
+    friend void ::idle_task(void*);
 
 public:
     // scheduler start should be called after all tasks have been created and the scheduler is ready to start running tasks
     // and should create the idle task and start the first task in the ready_tasks array of highest priority
     static bool scheduler_start();
+    static uint64_t get_current_tick();
 };
 
 #endif

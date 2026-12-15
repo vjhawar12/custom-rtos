@@ -3,10 +3,9 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include <functional>
 #include "config.h"
 #include "node.h"
-
+#include "scheduler.h"
 
 class tcb_t; 
 
@@ -83,8 +82,9 @@ public:
     // wake up time for thread if its sleeping
     uint64_t wake_up_tick = 0;
     // our kernel forefully schedules low priority tasks if they've been starved for too long
-    // last_tick_scheduled tracks that
+    // last_tick_scheduled and starvation_period tracks that
     uint64_t last_tick_scheduled = 0;
+    uint32_t starvation_period = 0; 
     // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* unlink_state_node();
     // helper to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
@@ -108,42 +108,6 @@ public:
         }
         return new_task;
     }
-};
-
-class task_group_t {
-protected:
-    tcb_t* tasks[MAX_TASKS];
-    std::bitset<MAX_TASKS> starved_tasks;
-    uint32_t starvation_period;
-    uint8_t priority_level;
-    tcb_t* most_starved_task;
-
-public:
-    task_group_t(uint8_t priority_level, uint32_t _starvation_period) :
-    starved_tasks{_starved_tasks}, starvation_period{_starvation_period} {
-        if (priority_level > IDLE_TASK_PRIORITY) {
-            this->priority_level = priority_level;
-        }
-    }
-
-    void update_starved_tasks() {
-        uint32_t diff = 0;
-        uint32_t max_diff = 0;
-        for (int i = 0; i < MAX_TASKS; i++) {
-            diff = current_tick - tasks[i]->last_tick_scheduled;
-            if (diff > starvation_period) {
-                starved_tasks[i].set();
-                if (diff > max_diff) {
-                    max_diff = diff;
-                    most_starved_task = starved_task[i];
-                }
-            }
-        }
-    }
-
-    const std::bitset<MAX_TASKS>& get_starved_tasks() { return starved_tasks; }
-
-    tcb_t* get_most_starved_task() { return most_starved_task; }
 };
 
 #endif
