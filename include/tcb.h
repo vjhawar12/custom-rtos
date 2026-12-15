@@ -50,10 +50,25 @@ public:
         }
     }
 
+    uint32_t get_sp() {return (uint32_t)sp;}
+    void set_sp(uint32_t* new_sp) {sp = new_sp;}
     bool allocated_successfully() {return allocation_successful;}
 };
 
 class arena_pool_t;
+
+extern "C" void PendSV_Handler();
+
+struct cpu_regs_t {
+    uint32_t r4;
+    uint32_t r5;
+    uint32_t r6;
+    uint32_t r7;
+    uint32_t r8;
+    uint32_t r9;
+    uint32_t r10;
+    uint32_t r11;
+};
 
 class tcb_t {
 private:
@@ -69,8 +84,9 @@ private:
     // private create_task function that returns tcb_t* used internally
     static tcb_t* create_task(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size);
     static int task_count;
-    // intrusive pointer instance  to track the state in a doubly linked list without using STL List
-    node_t state_node;
+    // intrusive pointer instance to track the state in a doubly linked list without using STL List
+    node_t state_node{};
+    cpu_regs_t regs;
 
 public:
     task_t task = nullptr;
@@ -94,20 +110,7 @@ public:
 
     friend class scheduler_t;
     friend class arena_pool_t;
-};
-
-class arena_pool_t {
-protected:
-    alignas(8) static uint8_t arena_pool[sizeof(tcb_t) * MAX_TASKS];
-    static uint32_t arena_offset;
-public:
-    static tcb_t* allocate(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t size) {
-        tcb_t* new_task = new (arena_pool_t::arena_pool + arena_pool_t::arena_offset) tcb_t(_task, _params, _priority,_task_name, size);
-        if (new_task != nullptr) {
-            arena_offset += sizeof(tcb_t);
-        }
-        return new_task;
-    }
+    friend void ::PendSV_Handler(void);
 };
 
 #endif

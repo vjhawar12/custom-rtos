@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 extern "C" void SysTick_Handler();
+extern "C" void PendSV_Handler();
 class tcb_t;
 class node_t;
 
@@ -39,8 +40,9 @@ private:
     // tcb_t can see the private members of scheduler_t so it can access the ready_tasks array and bitmap
     // but other classes shouldn't be able to see the private members of scheduler_t 
     friend class tcb_t;
-    friend void ::SysTick_Handler();
-    friend void ::idle_task(void*);
+    friend void SysTick_Handler();
+    friend void PendSV_Handler();
+    friend void idle_task(void*);
 
 public:
     // scheduler start should be called after all tasks have been created and the scheduler is ready to start running tasks
