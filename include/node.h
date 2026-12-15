@@ -11,31 +11,22 @@ private:
     tcb_t* owner = nullptr;
 
 public:
-    node_t() {
-        this->next = this;
-        this->prev = this;
-        this->owner = nullptr;
-    }
+    // no args constructor for sentinel node creation
+    node_t() : next(this), prev(this), owner(nullptr) {}
 
+    // constructor for both idle and user tasks
     node_t(tcb_t* owner) {
         this->owner = owner;
         this->next = this;
         this->prev = this;
     }
 
-    node_t(node_t* next, node_t* prev, tcb_t* owner) {
-        if (next == nullptr || prev == nullptr || owner == nullptr) {
-            this->next = this;
-            this->prev = this;
-        } else {
-            this->next = next;
-            this->prev = prev;
-            this->owner = owner;
-        }
-    }
-
     bool is_sentinel() {
         return this->owner == nullptr;
+    }
+
+    bool is_empty() {
+        return (next == this) && (prev == this);
     }
 
     node_t* get_next() const {

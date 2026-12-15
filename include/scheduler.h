@@ -15,18 +15,18 @@ class scheduler_t {
 private:
     // ready_tasks is a static array of lists where each index corresponds to a priority level
     // and each list contains tasks that are ready to run at that priority level
-    static node_t* ready_tasks[MAX_PRIORITY + 1];
+    static node_t ready_tasks[MAX_PRIORITY + 1];
     // ready_tasks_bitmap is a static bitset that tracks which priority levels have ready tasks
     // we will use this bitmap to quickly find the highest priority ready task to run
     static std::bitset<MAX_PRIORITY + 1> ready_tasks_bitmap;
     // blocking and suspended tasks don't need an array of lists because they're not meant to be sorted by priority
     // so we can just use a single list for each and insert elements based on wake up time for blocking tasks
     // and insertion order for suspended tasks
-    static node_t blocking_tasks_start;
-    static node_t suspended_tasks_start;
+    static node_t blocking_tasks;
+    static node_t suspended_tasks;
     // a boosted task is a task that's been starved for too long and needs to run so it gets priority over even the highest priority tasks
     // but only for a short fixed timeslice so the high priority tasks don't get skipped for too long
-    static node_t boosted_tasks_start;
+    static node_t boosted_tasks;
     // running_task is a pointer to the currently running task
     // and next_task_to_run is a pointer to the next task that will be scheduled to run
     static tcb_t* running_task;
