@@ -81,8 +81,8 @@ bool scheduler_t::scheduler_start() {
             return false;
         }
         // set PendSV interrupt priority to the lowest priority so it never preempts hardware interrupts
-        NVIC_SetPriority(PENDSV_IRQ_N, 0xFF);
-        // set the initial value of hte process stack pointer to the idle task's SP
+        set_pendsv_lowest_prio();
+        // set the initial value of the process stack pointer to the idle task's SP
         set_psp(scheduler_t::running_task->stack.get_sp());
         scheduler_t::scheduler_started = true;
         // launch the idle task
@@ -139,31 +139,39 @@ uint64_t scheduler_t::get_current_tick() {
 void SysTick_Handler(void)  { /* SysTick interrupt Handler. */
     scheduler_t::current_tick++;
     if (scheduler_t::next_task_to_run != scheduler_t::running_task) {
-        // triggering a pendsv interrupt
+        // triggering a pendsv interrupt; automatically cleared upon etnering PendSV_Handler()
         SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
     }
 }
 
-// Saves the current values of R4-R11 in r
-static inline __attribute__((always_inline)) void save_regs(cpu_regs_t* r) {
-    __asm__ volatile ("STMIA %0, {R4-R11}" : : "r" (r) : "memory");
-}
-
-// Loads the previously saved register values of R4-R11 from r
-static inline __attribute__((always_inline)) void load_regs(cpu_regs_t* r) {
-    __asm__ volatile ("LDMIA %0, {R4-R11}" : : "r" (r) : "memory");
+// need C linkage to avoid C++ name mangling so we can branch to this function from PendSV_Handler easily
+extern "C" uint32_t* pendsv_switch_context(uint32_t* psp) {
+    // save the outgoing task's SP by setting current_task.stack.sp = psp
+    scheduler_t::running_task->stack.set_sp(reinterpret_cast<uint8_t*>(psp));
+    // choose the next task
+    scheduler_t::select_next_task();
+    // return the incoming task's SP value so we can set PSP to it
+    // remeber that select_next_task updates the task that running_task points to
+    return reinterpret_cast<uint32_t*>(scheduler_t::running_task->stack.get_sp());
 }
 
 __attribute__((naked)) void PendSV_Handler(void) {
     // saving cpu execution state onto outgoing task's stack
-    save_regs(&scheduler_t::running_task->regs);
-    // psp needs to be manually saved
-    scheduler_t::running_task->stack.set_sp((uint32_t*)get_psp());
     // selecting the next task
-    scheduler_t::select_next_task();
     // loading the new task's register values into the cpu
-    // psp needs to be manually retrieved
-    set_psp(scheduler_t::running_task->stack.get_sp());
-    load_regs(&scheduler_t::running_task->regs);
+    // exiting out of this function
+
+    // before this function runs, the special registers are automatically saved so we don't need to save them ourselves
+    // this handler is executing in handler mode, so it defaults to using the MSP, but for saving register values we need to override that and store them on the process' stack which is why we use STMDB and not ordinary PUSH
+    __asm__(
+        "MRS R0, PSP \n" // storing the top of the outgoing task's stack value (i.e the current PSP value) into R0
+        "STMDB R0!, {R4-R11} \n" // storing the general purpose registers (do not get automatically saved) after R0
+        "PUSH {LR} \n" // storing the link register (containing EXC_RETURN) onto MSP so we can return out of this function after we overwrite LR with pendsv_switch_context; otherwise we lose LR and get stuck in PendSV_Handler even once its done!
+        "BL pendsv_switch_context \n" // branching to the helper function (taking R0 as first arg by default), but CPU is still in handler mode because we're calling it from the handler function
+        "POP {LR} \n" // restoring LR i.e. setting it back to what it was before which is EXC_RETURN; now we're able to use BX LR to get out of PendSV_Handler
+        "LDMIA R0!, {R4-R11} \n" // the R4-11 register values need to be set to the values saved on the incoming task's stack
+        "MSR PSP, R0 \n" // setting PSP to R0 which stores the top of the stack (from pendsv_switch_context) for the incoming task
+        "BX LR \n" // finished the context switch!
+    );
 }
 

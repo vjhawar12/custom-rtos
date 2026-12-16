@@ -11,9 +11,9 @@ protected:
     alignas(8) static uint8_t arena_pool[sizeof(tcb_t) * MAX_TASKS];
     static uint32_t arena_offset;
 public:
-    static tcb_t* allocate(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t>
-        tcb_t* new_task = new (arena_pool_t::arena_pool + arena_pool_t::arena_offset) tcb_t(_task, _params,>
-        if (!new_task->stack.allocated_successfully()) return nullptr;
+    static tcb_t* allocate(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t size) {
+        tcb_t* new_task = new (arena_pool_t::arena_pool + arena_pool_t::arena_offset) tcb_t(_task, _params, _priority, _task_name, size);
+        if (!new_task->stack.allocated_successfully()) {return nullptr;}
         arena_offset += sizeof(tcb_t);
         return new_task;
     }

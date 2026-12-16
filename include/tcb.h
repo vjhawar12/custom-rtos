@@ -51,7 +51,7 @@ public:
     }
 
     uint32_t get_sp() {return (uint32_t)sp;}
-    void set_sp(uint32_t* new_sp) {sp = new_sp;}
+    void set_sp(uint8_t* new_sp) {sp = new_sp;}
     bool allocated_successfully() {return allocation_successful;}
 };
 

@@ -7,6 +7,7 @@
 
 extern "C" void SysTick_Handler();
 extern "C" void PendSV_Handler();
+extern "C" uint32_t* pendsv_switch_context(uint32_t* psp);
 class tcb_t;
 class node_t;
 
@@ -42,6 +43,7 @@ private:
     friend class tcb_t;
     friend void SysTick_Handler();
     friend void PendSV_Handler();
+    friend uint32_t* pendsv_switch_context(uint32_t*);
     friend void idle_task(void*);
 
 public:
