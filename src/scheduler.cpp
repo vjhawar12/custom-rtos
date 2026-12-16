@@ -40,13 +40,15 @@ int get_highest_set_bit(const std::bitset<max + 1>& bitset) {
 }
 
 void idle_task(void* params) {
+    (void)params;
     while(1) {
         // walk through the list of runnable tasks and determine if the task has been starved too long
         // if so add it to boosted lists which gets highest priority from the scheduler
         // each boosted task would have a fixed timeslice and after execution would be immediately removed from the boosted list
-        for (int i = MIN_PRIORITY; i <= MAX_PRIORITY; i++) { node_t* node = 
-            scheduler_t::ready_tasks[i].get_next(); node_t* next_node = node->get_next(); tcb_t* 
-            task = node->get_owner();
+        for (int i = MIN_PRIORITY; i <= MAX_PRIORITY; i++) {
+            node_t* node = scheduler_t::ready_tasks[i].get_next();
+            node_t* next_node = node->get_next();
+            tcb_t* task = node->get_owner();
             // task might be nullptr if the sentinel's next node is itself
             while (task != nullptr) {
                 if (scheduler_t::get_current_tick() - task->last_tick_scheduled >= task->starvation_period) {

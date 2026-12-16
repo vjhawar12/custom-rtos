@@ -29,6 +29,25 @@ protected:
     static uint32_t total_bytes_used;
 };
 
+struct cpu_regs_t {
+    uint32_t r4;
+    uint32_t r5;
+    uint32_t r6;
+    uint32_t r7;
+    uint32_t r8;
+    uint32_t r9;
+    uint32_t r10;
+    uint32_t r11;
+    uint32_t r0;
+    uint32_t r1;
+    uint32_t r2;
+    uint32_t r3;
+    uint32_t r12;
+    uint32_t lr;
+    uint32_t pc;
+    uint32_t xpsr;
+};
+
 class task_stack_t : private stack_pool_t {
 private:
     uint8_t* top = 0;
@@ -53,22 +72,13 @@ public:
     uint32_t get_sp() {return (uint32_t)sp;}
     void set_sp(uint8_t* new_sp) {sp = new_sp;}
     bool allocated_successfully() {return allocation_successful;}
+    // debug method to inspect register values with debugger
+    const cpu_regs_t* debug_frame() const;
 };
 
 class arena_pool_t;
 
 extern "C" void PendSV_Handler();
-
-struct cpu_regs_t {
-    uint32_t r4;
-    uint32_t r5;
-    uint32_t r6;
-    uint32_t r7;
-    uint32_t r8;
-    uint32_t r9;
-    uint32_t r10;
-    uint32_t r11;
-};
 
 class tcb_t {
 private:
@@ -86,7 +96,6 @@ private:
     static int task_count;
     // intrusive pointer instance to track the state in a doubly linked list without using STL List
     node_t state_node{};
-    cpu_regs_t regs;
 
 public:
     task_t task = nullptr;
@@ -100,17 +109,18 @@ public:
     // our kernel forefully schedules low priority tasks if they've been starved for too long
     // last_tick_scheduled and starvation_period tracks that
     uint64_t last_tick_scheduled = 0;
-    uint32_t starvation_period = 0; 
+    uint32_t starvation_period = 0;
     // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* unlink_state_node();
     // helper to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* link_state_node(node_t* insert_after);
     // public function exposed to user to create new rtos tasks -- returns a safe task_handle_t*
     static task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
-
+    // 
     friend class scheduler_t;
     friend class arena_pool_t;
     friend void ::PendSV_Handler(void);
 };
+
 
 #endif

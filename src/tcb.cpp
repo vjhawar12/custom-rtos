@@ -59,3 +59,8 @@ task_handle_t* tcb_t::rtos_task_create(task_t _task, void* _params, uint8_t _pri
         )
     );
 }
+
+// call this to inspect the register value for a task anytime it is currently not running (like from another task or a exception handler)
+const cpu_regs_t* task_stack_t::debug_frame() const {
+    return reinterpret_cast<const cpu_regs_t*>(sp);
+}
