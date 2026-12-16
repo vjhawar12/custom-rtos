@@ -148,24 +148,46 @@ void scheduler_t::rtos_delay(uint32_t ticks) {
     scheduler_t::running_task->wake_up_tick = new_wake_up_tick;
     scheduler_t::running_task->unlink_state_node();
     scheduler_t::running_task->link_state_node_before(blocking_tasks_head);
+    if (ready_tasks[running_task->priority].is_empty()) {
+        ready_tasks_bitmap.reset(running_task->priority);
+    }
 }
 
-void SysTick_Handler(void)  { /* SysTick interrupt Handler. */
-    scheduler_t::current_tick++;
+void scheduler_t::rtos_suspend() {
+    node_t* suspended_tasks_head = &scheduler_t::suspended_tasks;
+    scheduler_t::running_task->unlink_state_node();
+    scheduler_t::running_task->link_state_node_before(suspended_tasks_head);
+    if (ready_tasks[running_task->priority].is_empty()) {
+        ready_tasks_bitmap.reset(running_task->priority);
+    }
+}
+
+void scheduler_t:rtos_resume() {
+    scheduler_t::running_task->unlink_state_node();
+    scheduler_t::running_task->link_state_node_before(suspended_tasks_head);
+    scheduler_t::ready_tasks_bitmap.set(running_task->priority);
+}
+
+void SysTick_Handler(void) {
     // wake up sleeping tasks if needed
     node_t* blocking_tasks_head = &scheduler_t::blocking_tasks;
-    while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
-        if (blocking_tasks_head->get_owner()->wake_up_tick >= scheduler_t::get_current_tick()) {
-            node_t* expired_task = blocking_tasks_head;
-            expired_task->get_owner()->unlink_state_node();
-            expired_task->get_owner()->link_state_node_before(&(scheduler_t::ready_tasks[expired_task->get_owner()->priority]));
+    if (scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->wake_up_tick) {
+        while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
+            if (blocking_tasks_head->get_owner()->wake_up_tick >= scheduler_t::get_current_tick()) {
+                node_t* expired_task = blocking_tasks_head;
+                expired_task->get_owner()->unlink_state_node();
+                expired_task->get_owner()->link_state_node_before(&(scheduler_t::ready_tasks[expired_task->get_owner()->priority]));
+                scheduler_t::ready_tasks_bitmap.set(expired_task->priority);
+            }
+            blocking_tasks_head = scheduler_t::blocking_tasks.get_next();
         }
-        blocking_tasks_head = scheduler_t::blocking_tasks.get_next();
     }
+    // increment the current tick
+    scheduler_t::current_tick++;
     // choose the next task
     scheduler_t::select_next_task();
+    // triggering a pendsv interrupt; automatically cleared upon entering PendSV_Handler()
     if (scheduler_t::next_task_to_run != scheduler_t::running_task) {
-        // triggering a pendsv interrupt; automatically cleared upon etnering PendSV_Handler()
         SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
     }
 }

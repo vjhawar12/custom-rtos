@@ -39,6 +39,7 @@ private:
     // preemptive scheduling + round robin for boosted and equal priority tasks
     static void select_next_task();
     static void rtos_delay(uint32_t ticks);
+    static void rtos_suspend();
     // tcb_t can see the private members of scheduler_t so it can access the ready_tasks array and bitmap
     // but other classes shouldn't be able to see the private members of scheduler_t 
     friend class tcb_t;
