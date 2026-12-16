@@ -106,6 +106,9 @@ public:
     task_stack_t stack;
     // wake up time for thread if its sleeping
     uint64_t wake_up_tick = 0;
+    // deadline while waiting for a mutex
+    uint64_t mutex_deadline = 0;
+    bool active_mutex = false;
     // our kernel forefully schedules low priority tasks if they've been starved for too long
     // last_tick_scheduled and starvation_period tracks that
     uint64_t last_tick_scheduled = 0;

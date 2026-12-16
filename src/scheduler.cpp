@@ -94,13 +94,14 @@ bool scheduler_t::scheduler_start() {
     return false;
 }
 
-/* scheduling priority order:
+/*
+scheduling priority order:
     1. boosted tasks
     2. tasks from high priority to low priority
     3. idle task
 
-    boosted and idle task get a fixed short timeslice and they must be scheduled regularly
-    other tasks get scheduled based on priority and run until they're interrupted
+boosted and idle task get a fixed short timeslice and they must be scheduled regularly
+other tasks get scheduled based on priority and run until they're interrupted
 */
 void scheduler_t::select_next_task() {
     if (tcb_t::task_count == 1) {
@@ -136,7 +137,7 @@ uint64_t scheduler_t::get_current_tick() {
     return current_tick;
 }
 
-void scheduler_t::rtos_delay(uint32_t ticks) {
+void rtos_task_t::rtos_task_delay(uint32_t ticks) {
     uint64_t new_wake_up_tick = scheduler_t::get_current_tick() + ticks;
     node_t* blocking_tasks_head = &scheduler_t::blocking_tasks;
     while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
@@ -145,27 +146,47 @@ void scheduler_t::rtos_delay(uint32_t ticks) {
         }
         blocking_tasks_head = blocking_tasks.get_next();
     }
+    scheduler_t::running_task->state = BLOCKING;
     scheduler_t::running_task->wake_up_tick = new_wake_up_tick;
     scheduler_t::running_task->unlink_state_node();
     scheduler_t::running_task->link_state_node_before(blocking_tasks_head);
-    if (ready_tasks[running_task->priority].is_empty()) {
-        ready_tasks_bitmap.reset(running_task->priority);
+    if (scheduler_t::ready_tasks[scheduler_t::running_task->priority].is_empty()) {
+        scheduler_t::ready_tasks_bitmap.reset(scheduler_t::running_task->priority);
     }
+    rtos_task_t::rtos_task_yield();
 }
 
-void scheduler_t::rtos_suspend() {
+void rtos_task_t::rtos_task_suspend() {
     node_t* suspended_tasks_head = &scheduler_t::suspended_tasks;
+    scheduler_t::running_task->state = SUSPENDED;
     scheduler_t::running_task->unlink_state_node();
     scheduler_t::running_task->link_state_node_before(suspended_tasks_head);
-    if (ready_tasks[running_task->priority].is_empty()) {
-        ready_tasks_bitmap.reset(running_task->priority);
+    if (scheduler_t::ready_tasks[scheduler_t::running_task->priority].is_empty()) {
+        scheduler_t::ready_tasks_bitmap.reset(scheduler_t::running_task->priority);
+    }
+    rtos_task_t::rtos_task_yield();
+}
+
+void rtos_task_t::rtos_task_yield() {
+    // choose the next task
+    scheduler_t::select_next_task();
+    // triggering a pendsv interrupt; automatically cleared upon entering PendSV_Handler()
+    if (scheduler_t::next_task_to_run != scheduler_t::running_task) {
+        SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
     }
 }
 
-void scheduler_t:rtos_resume() {
-    scheduler_t::running_task->unlink_state_node();
-    scheduler_t::running_task->link_state_node_before(suspended_tasks_head);
-    scheduler_t::ready_tasks_bitmap.set(running_task->priority);
+void rtos_task_t::_rtos_task_resume(tcb_t* task) {
+    if (task == nullptr) {return;}
+    task->unlink_state_node();
+    task->link_state_node_before(&(scheduler_t::ready_tasks[task->priority]));
+    scheduler_t::ready_tasks_bitmap.set(task->priority);
+    task->state = READY;
+}
+
+
+void rtos_task_t::rtos_task_resume(task_handle_t* task) {
+    rtos_task_t::_rtos_task_resume(reinterpret_cast<tcb_t*>(task));
 }
 
 void SysTick_Handler(void) {
@@ -177,19 +198,15 @@ void SysTick_Handler(void) {
                 node_t* expired_task = blocking_tasks_head;
                 expired_task->get_owner()->unlink_state_node();
                 expired_task->get_owner()->link_state_node_before(&(scheduler_t::ready_tasks[expired_task->get_owner()->priority]));
-                scheduler_t::ready_tasks_bitmap.set(expired_task->priority);
+                scheduler_t::ready_tasks_bitmap.set(expired_task->get_owner()->priority);
             }
             blocking_tasks_head = scheduler_t::blocking_tasks.get_next();
         }
     }
     // increment the current tick
     scheduler_t::current_tick++;
-    // choose the next task
-    scheduler_t::select_next_task();
-    // triggering a pendsv interrupt; automatically cleared upon entering PendSV_Handler()
-    if (scheduler_t::next_task_to_run != scheduler_t::running_task) {
-        SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
-    }
+    // yield control
+    rtos_task_t::rtos_task_yield();
 }
 
 // need C linkage to avoid C++ name mangling so we can branch to this function from PendSV_Handler easily
@@ -207,7 +224,6 @@ __attribute__((naked)) void PendSV_Handler(void) {
     // update running task
     // load incoming task's stored register values into the cpu registers
     // exit out of this handler
-
     // before this handler runs, the special registers are automatically saved so we don't need to save them ourselves
     // this handler is executing in handler mode, so it defaults to using the MSP, but for saving register values we need to override that and store them on the process' stack which is why we use STMDB and not ordinary PUSH
     __asm__(

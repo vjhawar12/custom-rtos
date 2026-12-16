@@ -10,11 +10,17 @@ extern "C" void PendSV_Handler();
 extern "C" uint32_t* pendsv_switch_context(uint32_t* psp);
 class tcb_t;
 class node_t;
+class task_handle_t;
+class rtos_task_t;
 
 void idle_task(void* params);
 
 class scheduler_t {
 private:
+    // ensuring only friend classes can inherit from scheduler_t
+    scheduler_t() = default;
+
+protected:
     // ready_tasks is a static array of lists where each index corresponds to a priority level
     // and each list contains tasks that are ready to run at that priority level
     static node_t ready_tasks[MAX_PRIORITY + 1];
@@ -38,11 +44,10 @@ private:
     static bool scheduler_started;
     // preemptive scheduling + round robin for boosted and equal priority tasks
     static void select_next_task();
-    static void rtos_delay(uint32_t ticks);
-    static void rtos_suspend();
     // tcb_t can see the private members of scheduler_t so it can access the ready_tasks array and bitmap
     // but other classes shouldn't be able to see the private members of scheduler_t 
     friend class tcb_t;
+    friend class rtos_task_t;
     friend void SysTick_Handler();
     friend void PendSV_Handler();
     friend uint32_t* pendsv_switch_context(uint32_t*);
@@ -53,6 +58,16 @@ public:
     // and should create the idle task and start the first task in the ready_tasks array of highest priority
     static bool scheduler_start();
     static uint64_t get_current_tick();
+};
+
+class rtos_task_t final : private scheduler_t {
+private:
+    static void _rtos_task_resume(tcb_t*);
+public:
+    static void rtos_task_delay(uint32_t);
+    static void rtos_task_suspend();
+    static void rtos_task_yield();
+    static void rtos_task_resume(task_handle_t*);
 };
 
 #endif
