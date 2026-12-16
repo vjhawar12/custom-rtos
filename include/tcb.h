@@ -112,11 +112,11 @@ public:
     uint32_t starvation_period = 0;
     // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* unlink_state_node();
-    // helper to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
-    node_t* link_state_node(node_t* insert_after);
+    // helpers to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
+    node_t* link_state_node_before(node_t* target);
+    node_t* link_state_node_after(node_t* target);
     // public function exposed to user to create new rtos tasks -- returns a safe task_handle_t*
     static task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
-    // 
     friend class scheduler_t;
     friend class arena_pool_t;
     friend void ::PendSV_Handler(void);

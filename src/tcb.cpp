@@ -35,8 +35,12 @@ node_t* tcb_t::unlink_state_node() {
     return state_node.unlink();
 }
 
-node_t* tcb_t::link_state_node(node_t* insert_after) {
-    return state_node.link(insert_after);
+node_t* tcb_t::link_state_node_after(node_t* target) {
+    return state_node.link(target);
+}
+
+node_t* tcb_t::link_state_node_before(node_t* target) {
+    return state_node.link(target->get_prev());
 }
 
 // have the scheduler create the first dummy task to initialize the ready_tasks_start pointer
@@ -47,7 +51,7 @@ tcb_t* tcb_t::create_task(task_t _task, void* _params, uint8_t _priority, const 
     tcb_t* new_task = arena_pool_t::allocate(_task, _params, _priority, _task_name, _size);
     if (new_task == nullptr) return nullptr;
     task_count++;
-    node_t* new_task_node = new_task->link_state_node(scheduler_t::ready_tasks[_priority].get_prev());
+    node_t* new_task_node = new_task->link_state_node_before(&(scheduler_t::ready_tasks[_priority]));
     return new_task_node->get_owner();
 }
 
