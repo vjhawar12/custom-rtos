@@ -43,6 +43,18 @@ node_t* tcb_t::link_state_node_before(node_t* target) {
     return state_node.link(target->get_prev());
 }
 
+node_t* tcb_t::unlink_wait_node() {
+    return wait_node.unlink();
+}
+
+node_t* tcb_t::link_wait_node_after(node_t* target) {
+    return wait_node.link(target);
+}
+
+node_t* tcb_t::link_wait_node_before(node_t* target) {
+    return wait_node.link(target->get_prev());
+}
+
 // have the scheduler create the first dummy task to initialize the ready_tasks_start pointer
 tcb_t* tcb_t::create_task(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size) {
     if (_task == nullptr || task_count >= MAX_TASKS || _priority > MAX_PRIORITY) {

@@ -12,6 +12,7 @@ std::bitset<MAX_PRIORITY + 1> scheduler_t::ready_tasks_bitmap = {};
 // list of nodes for blocking tasks (not running; waiting on external condition)
 // default constructor invoked to create sentinel node
 node_t scheduler_t::blocking_tasks = {};
+node_t scheduler_t::blocking_condition_tasks = {};
 // list of nodes for suspended tasks (not able to run until out of suspended state)
 // default constructor invoked to create sentinel node
 node_t scheduler_t::suspended_tasks = {};
@@ -137,37 +138,7 @@ uint64_t scheduler_t::get_current_tick() {
     return current_tick;
 }
 
-void rtos_task_t::rtos_task_delay(uint32_t ticks) {
-    uint64_t new_wake_up_tick = scheduler_t::get_current_tick() + ticks;
-    node_t* blocking_tasks_head = &scheduler_t::blocking_tasks;
-    while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
-        if (blocking_tasks_head->get_owner()->wake_up_tick >= new_wake_up_tick) {
-            break;
-        }
-        blocking_tasks_head = blocking_tasks.get_next();
-    }
-    scheduler_t::running_task->state = BLOCKING;
-    scheduler_t::running_task->wake_up_tick = new_wake_up_tick;
-    scheduler_t::running_task->unlink_state_node();
-    scheduler_t::running_task->link_state_node_before(blocking_tasks_head);
-    if (scheduler_t::ready_tasks[scheduler_t::running_task->priority].is_empty()) {
-        scheduler_t::ready_tasks_bitmap.reset(scheduler_t::running_task->priority);
-    }
-    rtos_task_t::rtos_task_yield();
-}
-
-void rtos_task_t::rtos_task_suspend() {
-    node_t* suspended_tasks_head = &scheduler_t::suspended_tasks;
-    scheduler_t::running_task->state = SUSPENDED;
-    scheduler_t::running_task->unlink_state_node();
-    scheduler_t::running_task->link_state_node_before(suspended_tasks_head);
-    if (scheduler_t::ready_tasks[scheduler_t::running_task->priority].is_empty()) {
-        scheduler_t::ready_tasks_bitmap.reset(scheduler_t::running_task->priority);
-    }
-    rtos_task_t::rtos_task_yield();
-}
-
-void rtos_task_t::rtos_task_yield() {
+void scheduler_t::rtos_task_yield() {
     // choose the next task
     scheduler_t::select_next_task();
     // triggering a pendsv interrupt; automatically cleared upon entering PendSV_Handler()
@@ -176,7 +147,7 @@ void rtos_task_t::rtos_task_yield() {
     }
 }
 
-void rtos_task_t::_rtos_task_resume(tcb_t* task) {
+void scheduler_t::_rtos_task_resume(tcb_t* task) {
     if (task == nullptr) {return;}
     task->unlink_state_node();
     task->link_state_node_before(&(scheduler_t::ready_tasks[task->priority]));
@@ -184,21 +155,19 @@ void rtos_task_t::_rtos_task_resume(tcb_t* task) {
     task->state = READY;
 }
 
-
-void rtos_task_t::rtos_task_resume(task_handle_t* task) {
-    rtos_task_t::_rtos_task_resume(reinterpret_cast<tcb_t*>(task));
-}
-
 void SysTick_Handler(void) {
     // wake up sleeping tasks if needed
     node_t* blocking_tasks_head = &scheduler_t::blocking_tasks;
     if (scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->wake_up_tick) {
         while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
-            if (blocking_tasks_head->get_owner()->wake_up_tick >= scheduler_t::get_current_tick()) {
+            if (
+                scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->wake_up_tick ||
+                (scheduler_t::running_task->active_mutex && 
+                scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->mutex_deadline) ||
+                (scheduler_t::running_task->active_mutex && scheduler_t::running_task->condition())
+            ) {
                 node_t* expired_task = blocking_tasks_head;
-                expired_task->get_owner()->unlink_state_node();
-                expired_task->get_owner()->link_state_node_before(&(scheduler_t::ready_tasks[expired_task->get_owner()->priority]));
-                scheduler_t::ready_tasks_bitmap.set(expired_task->get_owner()->priority);
+                scheduler_t::_rtos_task_resume(expired_task->get_owner());
             }
             blocking_tasks_head = scheduler_t::blocking_tasks.get_next();
         }
@@ -206,7 +175,7 @@ void SysTick_Handler(void) {
     // increment the current tick
     scheduler_t::current_tick++;
     // yield control
-    rtos_task_t::rtos_task_yield();
+    scheduler_t::rtos_task_yield();
 }
 
 // need C linkage to avoid C++ name mangling so we can branch to this function from PendSV_Handler easily

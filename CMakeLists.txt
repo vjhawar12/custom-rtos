@@ -1,6 +1,8 @@
 # Specify the minimum CMake version required
 cmake_minimum_required(VERSION 3.15)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 # Define the project name and language
 project(CustomRTOS LANGUAGES CXX)
 

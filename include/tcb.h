@@ -1,6 +1,7 @@
 #ifndef TCB_H
 #define TCB_H
 
+#include <functional>
 #include <stdint.h>
 #include <stddef.h>
 #include "config.h"
@@ -80,6 +81,29 @@ class arena_pool_t;
 
 extern "C" void PendSV_Handler();
 
+class condition_t {
+private:
+    typedef bool(*cond_fn_t)(void*);
+    cond_fn_t cond_fn;
+    void* args;
+public:
+    static inline bool default_condition(void* ctx) {
+        (void)ctx;
+        return true;
+    }
+    condition_t() {
+        this->cond_fn = default_condition;
+        this->args = nullptr;
+    }
+    condition_t(cond_fn_t cond_fn, void* args) {
+        this->cond_fn = cond_fn;
+        this->args = args;
+    }
+    bool operator()() const {
+        return this->cond_fn(this->args);
+    }
+};
+
 class tcb_t {
 private:
     // forbidding heap allocation of tcb_t structure both inside the RTOS kernel and externally by users
@@ -96,6 +120,7 @@ private:
     static int task_count;
     // intrusive pointer instance to track the state in a doubly linked list without using STL List
     node_t state_node{};
+    node_t wait_node{};
 
 public:
     task_t task = nullptr;
@@ -108,16 +133,24 @@ public:
     uint64_t wake_up_tick = 0;
     // deadline while waiting for a mutex
     uint64_t mutex_deadline = 0;
+    // task actively waiting for mutex
     bool active_mutex = false;
+    // use if blocking based until condition true
+    condition_t condition;
     // our kernel forefully schedules low priority tasks if they've been starved for too long
     // last_tick_scheduled and starvation_period tracks that
     uint64_t last_tick_scheduled = 0;
     uint32_t starvation_period = 0;
     // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* unlink_state_node();
+    // helper to remove tasks from mutex waiting lists
+    node_t* unlink_wait_node();
     // helpers to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
     node_t* link_state_node_before(node_t* target);
     node_t* link_state_node_after(node_t* target);
+    // helpers to add tasks from mutex waiting lists
+    node_t* link_wait_node_before(node_t* target);
+    node_t* link_wait_node_after(node_t* target);
     // public function exposed to user to create new rtos tasks -- returns a safe task_handle_t*
     static task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
     friend class scheduler_t;
