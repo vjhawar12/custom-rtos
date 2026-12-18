@@ -122,6 +122,7 @@ private:
     node_t state_node{};
     // intrusive pointer instance to track when task is waiting for an event
     node_t wait_node{};
+    node_t exec_timers{};
 
 public:
     task_t task = nullptr;
@@ -156,6 +157,7 @@ public:
     static task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
     friend class scheduler_t;
     friend class arena_pool_t;
+    friend class exec_timer_t;
     friend void ::PendSV_Handler(void);
 };
 
