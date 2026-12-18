@@ -58,6 +58,15 @@ public:
         return this;
     }
 
+    node_t* link_before(node_t* insert_before) {
+        node_t* next = insert_before->prev;
+        insert_before->prev = this;
+        this->prev = prev;
+        this->next = insert_before;
+        prev->next = this;
+        return this;
+    }
+
 };
 
 #endif

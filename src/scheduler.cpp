@@ -3,8 +3,6 @@
 #include "tcb.h"
 #include "cpu_port.h"
 
-#define PENDSV_IRQ_N 14
-
 // array of lists of nodes organized by priority to track ready tasks
 // default constructor invoked which creates the sentinel nodes
 node_t scheduler_t::ready_tasks[MAX_PRIORITY + 1] = {};
@@ -101,9 +99,10 @@ scheduling priority order:
     2. tasks from high priority to low priority
     3. idle task
 
-boosted and idle task get a fixed short timeslice and they must be scheduled regularly
-other tasks get scheduled based on priority and run until they're interrupted
+boosted and idle task get a fixed short timeslice and the kernel always schedules them regularly
+other tasks get scheduled based on priority and run until they're interrupted/pre-empted
 */
+
 void scheduler_t::select_next_task() {
     if (tcb_t::task_count == 1) {
         next_task_to_run = running_task;
@@ -156,20 +155,26 @@ void scheduler_t::_rtos_task_resume(tcb_t* task) {
 }
 
 void SysTick_Handler(void) {
-    // wake up sleeping tasks if needed
+    // wake up sleeping tasks waiting for a time based deadline that has elapsed
     node_t* blocking_tasks_head = &scheduler_t::blocking_tasks;
     if (scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->wake_up_tick) {
         while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
             if (
                 scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->wake_up_tick ||
-                (scheduler_t::running_task->active_mutex && 
+                (scheduler_t::running_task->active_mutex &&
                 scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->mutex_deadline) ||
-                (scheduler_t::running_task->active_mutex && scheduler_t::running_task->condition())
+                (scheduler_t::running_task->active_mutex && blocking_tasks_head->get_owner()->condition())
             ) {
-                node_t* expired_task = blocking_tasks_head;
-                scheduler_t::_rtos_task_resume(expired_task->get_owner());
+                scheduler_t::_rtos_task_resume(blocking_tasks_head->get_owner());
             }
             blocking_tasks_head = scheduler_t::blocking_tasks.get_next();
+        }
+    }
+    // wake up sleeping tasks waiting for a boolean predicate that is now true
+    node_t* blocking_condition_tasks_head = &scheduler_t::blocking_condition_tasks;
+    while (blocking_condition_tasks_head != scheduler_t::blocking_condition_tasks.get_prev()) {
+        if (blocking_condition_tasks_head->get_owner()->condition()) {
+            scheduler_t::_rtos_task_resume(blocking_condition_tasks_head->get_owner());
         }
     }
     // increment the current tick

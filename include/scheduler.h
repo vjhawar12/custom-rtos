@@ -34,6 +34,7 @@ protected:
     static node_t blocking_tasks;
     static node_t blocking_condition_tasks;
     static node_t suspended_tasks;
+    static node_t wall_timers;
     // a boosted task is a task that's been starved for too long and needs to run so it gets priority over even the highest priority tasks
     // but only for a short fixed timeslice so the high priority tasks don't get skipped for too long
     static node_t boosted_tasks;

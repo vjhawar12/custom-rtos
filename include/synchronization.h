@@ -6,6 +6,7 @@
 #include "scheduler.h"
 #include "rtos_task.h"
 #include "tcb.h"
+#include "cpu_port.h"
 
 class rtos_mutex_t {
 private:
@@ -32,6 +33,7 @@ public:
     // give up the mutex immediately
     void release();
     bool is_locked();
+    bool in_thread_mode();
 };
 
 class policy_t {
@@ -41,7 +43,7 @@ public:
     virtual ~policy_t();
 };
 
-class software_policy_t : public policy_t {
+lass software_policy_t : public policy_t {
     void on_lock(void* addr, size_t size) const noexcept override {}
     void on_unlock(void* addr, size_t size) const noexcept override {}
 };
@@ -153,7 +155,9 @@ private:
         semaphore_base_t* obj = ctx;
         return obj->get_count() > 0;
     }
-
+    bool in_thread_mode() {
+        return get_IPSR() == 0x0;
+    }
     semaphore_base_t() = default;
     template<size_t N>
     friend class rtos_counting_semaphore_t;  
@@ -180,6 +184,7 @@ public:
     }
 
     bool take() noexcept {
+        if (!in_thread_mode()) {return false;}
         if (count == 0) {
             rtos_task_t::rtos_task_delay_until(condition_t(wait, this));
             return false;
@@ -194,10 +199,6 @@ public:
             return true;
         }
         return false;
-    }
-
-    bool give_from_isr() {
-        
     }
 
     uint32_t get_count() noexcept {
@@ -216,6 +217,103 @@ class rtos_binary_sempahore_t final : public semaphore_base_t<1> {
 public:
     rtos_binary_sempahore_t(bool intially_signalled = 0) noexcept : 
     semaphore_base_t<1>(intially_signalled) {}
+};
+
+
+enum class rtos_event_bits_t : uint32_t {
+    BIT0  = 0b1 << 0,
+    BIT1  = 0b1 << 1,
+    BIT2  = 0b1 << 2,
+    BIT3  = 0b1 << 3,
+    BIT4  = 0b1 << 4,
+    BIT5  = 0b1 << 5,
+    BIT6  = 0b1 << 6,
+    BIT7  = 0b1 << 7,
+    BIT8  = 0b1 << 8,
+    BIT9  = 0b1 << 9,
+    BIT10 = 0b1 << 10,
+    BIT11 = 0b1 << 11,
+    BIT12 = 0b1 << 12,
+    BIT13 = 0b1 << 13,
+    BIT14 = 0b1 << 14,
+    BIT15 = 0b1 << 15,
+    BIT16 = 0b1 << 16,
+    BIT17 = 0b1 << 17,
+    BIT18 = 0b1 << 18,
+    BIT19 = 0b1 << 19,
+    BIT20 = 0b1 << 20,
+    BIT21 = 0b1 << 21,
+    BIT22 = 0b1 << 22,
+    BIT23 = 0b1 << 23,
+};
+
+template <uint8_t N>
+// the running task can block until a combination of bits (specified by AND/OR is set) 
+class rtos_event_group_t {
+private:
+    std::bitset<N> bitset{};
+    uint32_t bits = 0;
+
+public:
+    // return true if at least one bit in the specified bitset is set else return false
+    bool wait_or(void* ctx) {
+        rtos_event_group_t* event_group = (rtos_event_group_t*)ctx;
+        while (event_group->bits > 0U) {
+            uint32_t bit = event_group->bits & 0x80000000U;
+            if (bit > 0U) {
+                if (event_group->bitset.test(bit)) return true;
+                event_group->bits >>= 1;
+            }
+        }
+        return false;
+    }
+
+    // return true only if all bits in the specified bitset are set else return false
+    bool wait_and(void* ctx) {
+        rtos_event_group_t* event_group = (rtos_event_group_t*)ctx;
+        while (event_group->bits > 0U) {
+            uint32_t bit = event_group->bits & 0x80000000U;
+            if (bit > 0U) {
+                if (!event_group->bitset.test(bit)) return false;
+                event_group->bits >>= 1;
+            }
+        }
+        return true;
+    }
+
+
+public:
+    rtos_event_group_t() = default;
+
+    // block running task until wait_or is true
+    bool wait_bits_or(uint32_t bits) {
+        rtos_task_t::rtos_task_delay_until(condition_t(wait_or, this));
+    }
+
+    // block running task until wait_and is true
+    bool wait_bits_and(uint32_t bits) {
+        rtos_task_t::rtos_task_delay_until(condition_t(wait_and, this));
+    }
+
+    void set_bits(uint32_t bits) {
+        while (bits > 0U) {
+            uint32_t bit = bits & 0x80000000U;
+            if (bit > 0U) {
+                bitset.set(bit);
+                bits >>= 1;
+            }
+        }
+    }
+
+    void clear_bits(uint32_t bits) {
+        while (bits > 0U) {
+            uint32_t bit = bits & 0x80000000U;
+            if (bit > 0U) {
+                bitset.reset(bit);
+                bits >>= 1;
+            }
+        }
+    }
 };
 
 #endif

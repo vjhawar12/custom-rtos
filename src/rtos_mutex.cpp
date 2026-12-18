@@ -2,6 +2,7 @@
 
 // attempt to acquire mutex; block up to timeout_ticks
 bool rtos_mutex_t::try_acquire_for(uint32_t timeout_ticks) {
+    if (in_thread_mode()) {return false;}
     // set mutex_deadline if not set
     if (!scheduler_t::running_task->active_mutex) {
         scheduler_t::running_task->active_mutex = true;
@@ -10,7 +11,7 @@ bool rtos_mutex_t::try_acquire_for(uint32_t timeout_ticks) {
     // if timeout_ticks elapsed return false immediately
     if (scheduler_t::get_current_tick() >= scheduler_t::running_task->mutex_deadline) {
         scheduler_t::running_task->active_mutex = false;
-        return false;   
+        return false;
     }
     // if unlocked return true immediately
     if (!locked) {
@@ -27,6 +28,7 @@ bool rtos_mutex_t::try_acquire_for(uint32_t timeout_ticks) {
 
 // non-blocking attempt to acquire mutex; returns immediately
 bool rtos_mutex_t::try_acquire() {
+    if (in_thread_mode()) {return false;}
     // if unlocked return true immediately
     if (!locked) {
         scheduler_t::running_task->active_mutex = false;
@@ -40,6 +42,7 @@ bool rtos_mutex_t::try_acquire() {
 
 // block until acquired
 bool rtos_mutex_t::acquire() {
+    if (in_thread_mode()) {return false;}
     // this executes before task is blocked or after the scheduler unblocks the task by evaluating condition
     if (!locked) {
         scheduler_t::running_task->active_mutex = false;
@@ -56,6 +59,7 @@ bool rtos_mutex_t::acquire() {
 
 // give up the mutex immediately
 void rtos_mutex_t::release() {
+    if (in_thread_mode()) {return;}
     owner = nullptr;
     locked = false;
     wait_list.get_owner()->unlink_state_node();
@@ -65,4 +69,8 @@ void rtos_mutex_t::release() {
 
 bool rtos_mutex_t::is_locked() {
     return locked;
+}
+
+bool rtos_mutex_t::in_thread_mode() {
+    return get_IPSR() == 0x0;
 }
