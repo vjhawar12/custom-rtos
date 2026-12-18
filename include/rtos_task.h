@@ -9,7 +9,6 @@ public:
     static void rtos_task_delay_until(condition_t cond);
     static void rtos_task_suspend();
     static void rtos_task_resume(task_handle_t*);
-    static void rtos_task_block(condition_t condition);
 
     friend rtos_mutex_t;
 };

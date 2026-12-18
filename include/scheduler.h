@@ -51,6 +51,8 @@ protected:
     friend class tcb_t;
     friend class rtos_task_t;
     friend class rtos_mutex_t;
+    template<uint32_t N>
+    friend class sempahore_base_t;
     friend void SysTick_Handler();
     friend void PendSV_Handler();
     friend uint32_t* pendsv_switch_context(uint32_t*);

@@ -24,71 +24,14 @@ private:
     }
 public:
     // attempt to acquire mutex; block up to timeout_ticks
-    bool try_acquire_for(uint32_t timeout_ticks) {
-        // set mutex_deadline if not set
-        if (!scheduler_t::running_task->active_mutex) {
-            scheduler_t::running_task->active_mutex = true;
-            scheduler_t::running_task->mutex_deadline = scheduler_t::get_current_tick() + timeout_ticks;
-        }
-        // if timeout_ticks elapsed return false immediately
-        if (scheduler_t::get_current_tick() >= scheduler_t::running_task->mutex_deadline) {
-            scheduler_t::running_task->active_mutex = false;
-            return false;   
-        }
-        // if unlocked return true immediately
-        if (!locked) {
-            scheduler_t::running_task->active_mutex = false;
-            locked = true;
-            owner = scheduler_t::running_task;
-            return true;
-        }
-        // if locked insert running_task into wait_list and block for timeout_ticks
-        scheduler_t::running_task->link_wait_node_before(wait_list.get_prev());
-        scheduler_t::running_task->link_state_node_before(scheduler_t::blocking_tasks.get_prev());
-        return false;
-    }
-
+    bool try_acquire_for(uint32_t timeout_ticks); 
     // non-blocking attempt to acquire mutex; returns immediately
-    bool try_acquire() {
-        // if unlocked return true immediately
-        if (!locked) {
-            scheduler_t::running_task->active_mutex = false;
-            locked = true;
-            owner = scheduler_t::running_task;
-            return true;
-        }
-        // can't lock because mutex is already locked or invalid task handle passed
-        return false;
-    }
-
+    bool try_acquire(); 
     // block until acquired
-    bool acquire() {
-        // this executes before task is blocked or after the scheduler unblocks the task by evaluating condition
-        if (!locked) {
-            scheduler_t::running_task->active_mutex = false;
-            locked = true;
-            owner = scheduler_t::running_task;
-            return true;
-        }
-        // set the blocking condition
-        scheduler_t::running_task->condition = condition_t(wait, this);
-        // block indefinately
-        rtos_task_t::_block(&scheduler_t::blocking_condition_tasks, BLOCKING);
-        return false;
-    }
-
+    bool acquire(); 
     // give up the mutex immediately
-    void release() {
-        owner = nullptr;
-        locked = false;
-        wait_list.get_owner()->unlink_state_node();
-        wait_list.get_owner()->link_state_node_before(scheduler_t::ready_tasks[wait_list.get_owner()->priority].get_prev());
-        wait_list.get_owner()->unlink_wait_node();
-    }
-
-    bool is_locked() {
-        return locked;
-    }
+    void release();
+    bool is_locked();
 };
 
 class policy_t {
@@ -98,18 +41,14 @@ public:
     virtual ~policy_t();
 };
 
-class software_policy_t : policy_t {
+class software_policy_t : public policy_t {
     void on_lock(void* addr, size_t size) const noexcept override {}
     void on_unlock(void* addr, size_t size) const noexcept override {}
 };
 
-class hardware_policy_t : policy_t {
-    void on_lock(void* addr, size_t size) const noexcept override {
-        // configure mpu regions to block access
-    }
-    void on_unlock(void* addr, size_t size) const noexcept override {
-        // configure mpu regions to unblock access
-    }
+class hardware_policy_t : public policy_t {
+    void on_lock(void* addr, size_t size) const noexcept override; 
+    void on_unlock(void* addr, size_t size) const noexcept override;
 };
 
 // RAII-based handle to the resource
@@ -205,6 +144,78 @@ public:
         }
         return nullptr;
     }
+};
+
+template <size_t M>
+class semaphore_base_t {
+private:
+    bool wait(void* ctx) {
+        semaphore_base_t* obj = ctx;
+        return obj->get_count() > 0;
+    }
+
+    semaphore_base_t() = default;
+    template<size_t N>
+    friend class rtos_counting_semaphore_t;  
+    friend class rtos_binary_semaphore_t;  
+
+protected:
+    uint32_t count = 0; // amount of available resources
+    uint32_t max_count = M; // amount of total resources
+    node_t wait_list{}; // intrusive list of nodes with sentinels to track waiting tasks
+
+    semaphore_base_t(uint32_t initial_count) noexcept {
+        if (initial_count > max_count) {
+            initial_count = max_count;   
+        }
+    }
+
+public:
+    bool try_take() noexcept {
+        if (count > 0) {
+            count--;
+            return true;
+        }
+        return false;
+    }
+
+    bool take() noexcept {
+        if (count == 0) {
+            rtos_task_t::rtos_task_delay_until(condition_t(wait, this));
+            return false;
+        }
+        count--;
+        return true;
+    }
+
+    bool give() noexcept {
+        if (count < max_count) {
+            count++;
+            return true;
+        }
+        return false;
+    }
+
+    bool give_from_isr() {
+        
+    }
+
+    uint32_t get_count() noexcept {
+        return count;
+    }
+};
+
+template<size_t MAX_COUNT>
+class rtos_counting_semaphore_t final : public semaphore_base_t<MAX_COUNT> {
+public:
+    rtos_counting_semaphore_t(uint32_t initial_count = 0) noexcept : 
+    semaphore_base_t<MAX_COUNT>(initial_count) {}
+};
+
+class rtos_binary_sempahore_t final : public semaphore_base_t<1> {
+public:
+    rtos_binary_sempahore_t(bool intially_signalled = 0) noexcept : 
+    semaphore_base_t<1>(intially_signalled) {}
 };
 
 #endif
