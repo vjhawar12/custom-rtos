@@ -120,6 +120,7 @@ private:
     static int task_count;
     // intrusive pointer instance to track the state in a doubly linked list without using STL List
     node_t state_node{};
+    // intrusive pointer instance to track when task is waiting for an event
     node_t wait_node{};
 
 public:
