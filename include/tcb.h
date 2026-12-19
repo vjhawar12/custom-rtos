@@ -22,7 +22,6 @@ enum exec_state_t {
 // opaque handle to avoid returning a tcb_t* directly so caller can't modify internal state 
 // this is a forward declaration that is explicitly never defined so the caller can never access any internal fields because none are defined
 class task_handle_t;
-class node_t;
 
 class stack_pool_t {
 protected:
@@ -119,10 +118,10 @@ private:
     static tcb_t* create_task(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size);
     static int task_count;
     // intrusive pointer instance to track the state in a doubly linked list without using STL List
-    node_t state_node{};
+    node_t<tcb_t> state_node{};
     // intrusive pointer instance to track when task is waiting for an event
-    node_t wait_node{};
-    node_t exec_timers{};
+    node_t<tcb_t> wait_node{};
+    node_t<timer_base_t> exec_timers{};
 
 public:
     task_t task = nullptr;
@@ -144,19 +143,20 @@ public:
     uint64_t last_tick_scheduled = 0;
     uint32_t starvation_period = 0;
     // helper to remove tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
-    node_t* unlink_state_node();
+    node_t<tcb_t>* unlink_state_node();
     // helper to remove tasks from mutex waiting lists
-    node_t* unlink_wait_node();
+    node_t<tcb_t>* unlink_wait_node();
     // helpers to add tasks from lists like ready_tasks, blocking_tasks, and suspended_tasks
-    node_t* link_state_node_before(node_t* target);
-    node_t* link_state_node_after(node_t* target);
+    node_t<tcb_t>* link_state_node_before(node_t<tcb_t>* target);
+    node_t<tcb_t>* link_state_node_after(node_t<tcb_t>* target);
     // helpers to add tasks from mutex waiting lists
-    node_t* link_wait_node_before(node_t* target);
-    node_t* link_wait_node_after(node_t* target);
+    node_t<tcb_t>* link_wait_node_before(node_t<tcb_t>* target);
+    node_t<tcb_t>* link_wait_node_after(node_t<tcb_t>* target);
     // public function exposed to user to create new rtos tasks -- returns a safe task_handle_t*
     static task_handle_t* rtos_task_create(task_t _task, void* _params, uint8_t _priority, const char* _task_name, uint32_t _size); 
     friend class scheduler_t;
     friend class arena_pool_t;
+    template <timer_mode_t mode, uint32_t deadline>
     friend class exec_timer_t;
     friend void ::PendSV_Handler(void);
 };

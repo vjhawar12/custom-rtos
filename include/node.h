@@ -1,21 +1,20 @@
 #ifndef NODE_H
 #define NODE_H
 
-class tcb_t;
-
 // intrusive doubly linked list nodes -- no nullptr nodes allowed!
+template<typename OwnerT>
 class node_t {
 private:
     node_t* next = nullptr;
     node_t* prev = nullptr;
-    tcb_t* owner = nullptr;
+    OwnerT* owner = nullptr;
 
 public:
     // no args constructor for sentinel node creation
     node_t() : next(this), prev(this), owner(nullptr) {}
 
     // constructor for both idle and user tasks
-    node_t(tcb_t* owner) {
+    node_t(OwnerT* owner) {
         this->owner = owner;
         this->next = this;
         this->prev = this;
@@ -37,7 +36,7 @@ public:
         return prev;
     }
 
-    tcb_t* get_owner() const {
+    OwnerT* get_owner() const {
         return owner;
     }
 

@@ -3,7 +3,7 @@
 
 class rtos_task_t final : private scheduler_t {
 private:
-    static void _block(node_t* blocking_tasks_head, exec_state_t state);
+    static void _block(node_t<tcb_t>* blocking_tasks_head, exec_state_t state);
 public:
     static void rtos_task_delay(uint32_t);
     static void rtos_task_delay_until(condition_t cond);

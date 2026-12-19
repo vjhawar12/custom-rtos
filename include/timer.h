@@ -1,21 +1,32 @@
 #ifndef TIMER_H
 #define TIMER_H
 
+#include <stdint.h>
+#include "node.h"
+#include "scheduler.h"
+#include "tcb.h"
+
 enum class timer_mode_t : bool {
     ONESHOT = 0,
     PERIODIC = 1
 };
 
+typedef void(*timer_callback_t)(void*);
+
 template <timer_mode_t mode, uint32_t duration>
+class wall_timer_t;
+
 class timer_base_t {
 private:
-    timer_base_t() = default;
-    friend class wall_timer_t;
+    timer_base_t(timer_callback_t cb, void* ctx) : completion_callback(cb), context(ctx) {}
+    template <timer_mode_t mode, uint32_t duration>
+    friend class wall_timer_t; 
+    template <timer_mode_t mode, uint32_t deadline>
     friend class exec_timer_t;
 
 protected:
     // intrusive doubly linked list node for tasks waiting on this timer
-    node_t node;
+    node_t<timer_base_t> node;
     // what to do upon timer period expiration
     timer_callback_t completion_callback;
     // arguments for the callback
@@ -23,30 +34,23 @@ protected:
     bool is_active;
     uint32_t expiry_tick;
 
-    void start(node_t* timer_head, uint32_t _expiry_tick) {
+    void start(node_t<timer_base_t>* timer_head, uint32_t _expiry_tick) {
         expiry_tick = _expiry_tick;
         is_active = true;
-        node_t* head = timer_head.get_next();
+        node_t<timer_base_t>* head = timer_head->get_next();
         while (head != timer_head) {
-            if (head->get_expiry_tick() <= expiry_tick) {
+            if (head->get_owner()->expiry_tick <= expiry_tick) {
                 break;
             }
-            head = head.get_next();
+            head = head->get_next();
         }
         // insert node before wall_timer_head
-        node = node->link_before(head);
+        node.link_before(head);
     }
 
-    void stop(node_t* timer_head) {
-        node = node->unlink(timer_head);
+    void stop(node_t<timer_base_t>* timer_head) {
+        node.unlink();
         is_active = false;
-    }
-
-    void reset() {
-        if (mode == PERIODIC) {
-            stop();
-            start();
-        }
     }
 };
 
@@ -57,16 +61,23 @@ protected:
 template <timer_mode_t mode, uint32_t duration>
 class wall_timer_t final : private timer_base_t {
 public:
-    wall_timer_t(task_handle_t* owner, timer_callback_t cb, void* ctx) :
-    completion_callback(cb), context(ctx) {
-        node.owner = (tcb_t*)owner;
+    wall_timer_t(task_handle_t* owner, timer_callback_t cb, void* ctx) {
+        timer_base_t(cb, ctx);
+        node = node_t(owner);
     }
 
     void start() {
         timer_base_t::start(
-            scheduler_t::wall_timers,
+            scheduler_t::wall_timers<mode, duration>,
             scheduler_t::get_current_tick() + duration
         );
+    }
+
+    void reset() {
+        if (mode == timer_mode_t::PERIODIC) {
+            stop();
+            start();
+        }
     }
 };
 
@@ -80,16 +91,23 @@ private:
     tcb_t* owner;
 
 public:
-    exec_timer_t(tcb_t* _owner, timer_callback_t cb, void* ctx) :
-    owner(_owner), completion_callback(cb), context(ctx) {
-        node.owner = owner;
+    exec_timer_t(tcb_t* _owner, timer_callback_t cb, void* ctx) : owner(_owner) {
+        timer_base_t(cb, ctx);
+        node = node_t(owner);
     }
 
     void start() {
         timer_base_t::start(
             owner->exec_timers,
-            duration
+            deadline
         );
+    }
+
+    void reset() {
+        if (mode == timer_mode_t::PERIODIC) {
+            stop();
+            start();
+        }
     }
 };
 

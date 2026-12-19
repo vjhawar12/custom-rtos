@@ -14,7 +14,7 @@ private:
     // single owner for now
     tcb_t* owner = nullptr;
     // intrusive sentinel list of node_t objects that are waiting for the mutex
-    node_t wait_list{};
+    node_t<tcb_t> wait_list{};
     // mutex acquire condition
     static inline bool wait(void* ctx) {
         if (ctx == nullptr) {
@@ -43,7 +43,7 @@ public:
     virtual ~policy_t();
 };
 
-lass software_policy_t : public policy_t {
+class software_policy_t : public policy_t {
     void on_lock(void* addr, size_t size) const noexcept override {}
     void on_unlock(void* addr, size_t size) const noexcept override {}
 };
@@ -166,7 +166,7 @@ private:
 protected:
     uint32_t count = 0; // amount of available resources
     uint32_t max_count = M; // amount of total resources
-    node_t wait_list{}; // intrusive list of nodes with sentinels to track waiting tasks
+    node_t<tcb_t> wait_list{}; // intrusive list of nodes with sentinels to track waiting tasks
 
     semaphore_base_t(uint32_t initial_count) noexcept {
         if (initial_count > max_count) {
@@ -287,11 +287,13 @@ public:
 
     // block running task until wait_or is true
     bool wait_bits_or(uint32_t bits) {
+        this->bits = bits;
         rtos_task_t::rtos_task_delay_until(condition_t(wait_or, this));
     }
 
     // block running task until wait_and is true
     bool wait_bits_and(uint32_t bits) {
+        this->bits = bits;
         rtos_task_t::rtos_task_delay_until(condition_t(wait_and, this));
     }
 

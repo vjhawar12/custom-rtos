@@ -15,12 +15,12 @@ private:
     // to avoid multiple producers trying to add different data to the same queue slot
     rtos_mutex_t mutex;
     // intrusive linked list representing consumer tasks waiting to receive data
-    node_t wait_list{};
+    node_t<tcb_t> wait_list{};
     // intrusive linked list representing producer tasks waiting for empty slot to send data
-    node_t full_list{};
+    node_t<tcb_t> full_list{};
     bool wait(void* ctx) {
         rtos_mpsc_queue_t<T, N>* obj = ctx;
-        return obj->get_count() > 0 && obj->get_count() < N;
+        return obj->get_size() > 0 && obj->get_size() < N;
     }
     bool in_thread_mode() {
         return get_IPSR() == 0x0;

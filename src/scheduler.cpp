@@ -5,23 +5,25 @@
 
 // array of lists of nodes organized by priority to track ready tasks
 // default constructor invoked which creates the sentinel nodes
-node_t scheduler_t::ready_tasks[MAX_PRIORITY + 1] = {};
+node_t<tcb_t> scheduler_t::ready_tasks[MAX_PRIORITY + 1] = {};
 std::bitset<MAX_PRIORITY + 1> scheduler_t::ready_tasks_bitmap = {};
 // list of nodes for blocking tasks (not running; waiting on external condition)
 // default constructor invoked to create sentinel node
-node_t scheduler_t::blocking_tasks = {};
-node_t scheduler_t::blocking_condition_tasks = {};
+node_t<tcb_t> scheduler_t::blocking_tasks = {};
+node_t<tcb_t> scheduler_t::blocking_condition_tasks = {};
 // list of nodes for suspended tasks (not able to run until out of suspended state)
 // default constructor invoked to create sentinel node
-node_t scheduler_t::suspended_tasks = {};
+node_t<tcb_t> scheduler_t::suspended_tasks = {};
 // list of nodes for boosted tasks
 // default constructor invoked to create sentinel node
-node_t scheduler_t::boosted_tasks = {};
+node_t<tcb_t> scheduler_t::boosted_tasks = {};
+template <timer_mode_t mode, uint32_t duration>
+node_t<wall_timer_t<mode, duration>> scheduler_t::wall_timers = {};
 tcb_t* scheduler_t::running_task = nullptr;
 tcb_t* scheduler_t::next_task_to_run = nullptr;
 tcb_t* scheduler_t::idle_task_handle = nullptr;
 uint64_t scheduler_t::current_tick = 0;
-node_t dummy_nodes[MAX_PRIORITY + 1];
+node_t<tcb_t> dummy_nodes[MAX_PRIORITY + 1];
 bool scheduler_t::scheduler_started = false;
 
 extern "C" void SysTick_Handler();
@@ -45,8 +47,8 @@ void idle_task(void* params) {
         // if so add it to boosted lists which gets highest priority from the scheduler
         // each boosted task would have a fixed timeslice and after execution would be immediately removed from the boosted list
         for (int i = MIN_PRIORITY; i <= MAX_PRIORITY; i++) {
-            node_t* node = scheduler_t::ready_tasks[i].get_next();
-            node_t* next_node = node->get_next();
+            node_t<tcb_t>* node = scheduler_t::ready_tasks[i].get_next();
+            node_t<tcb_t>* next_node = node->get_next();
             tcb_t* task = node->get_owner();
             // task might be nullptr if the sentinel's next node is itself
             while (task != nullptr) {
@@ -108,7 +110,7 @@ void scheduler_t::select_next_task() {
         next_task_to_run = running_task;
     } else {
         // check for any boosted tasks
-        node_t* boosted_tasks_start = boosted_tasks.get_next();
+        node_t<tcb_t>* boosted_tasks_start = boosted_tasks.get_next();
         if (!boosted_tasks.is_empty()) {
             next_task_to_run = boosted_tasks_start->get_owner();
             // remove task from boosted task list and put it back into ready
@@ -156,7 +158,7 @@ void scheduler_t::_rtos_task_resume(tcb_t* task) {
 
 void SysTick_Handler(void) {
     // wake up sleeping tasks waiting for a time based deadline that has elapsed
-    node_t* blocking_tasks_head = &scheduler_t::blocking_tasks;
+    node_t<tcb_t>* blocking_tasks_head = &scheduler_t::blocking_tasks;
     if (scheduler_t::get_current_tick() >= blocking_tasks_head->get_owner()->wake_up_tick) {
         while (blocking_tasks_head != scheduler_t::blocking_tasks.get_prev()) {
             if (
@@ -171,7 +173,7 @@ void SysTick_Handler(void) {
         }
     }
     // wake up sleeping tasks waiting for a boolean predicate that is now true
-    node_t* blocking_condition_tasks_head = &scheduler_t::blocking_condition_tasks;
+    node_t<tcb_t>* blocking_condition_tasks_head = &scheduler_t::blocking_condition_tasks;
     while (blocking_condition_tasks_head != scheduler_t::blocking_condition_tasks.get_prev()) {
         if (blocking_condition_tasks_head->get_owner()->condition()) {
             scheduler_t::_rtos_task_resume(blocking_condition_tasks_head->get_owner());
